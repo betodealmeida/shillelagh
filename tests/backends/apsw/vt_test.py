@@ -39,6 +39,16 @@ class FakeAdapterNoFilters(FakeAdapter):
     pets = Integer()
 
 
+class FakeAdapterLimitHint(FakeAdapterNoFilters):
+    """
+    An adapter that receives LIMIT/OFFSET as a hint only.
+    """
+
+    supports_limit = False
+    supports_offset = False
+    supports_limit_hint = True
+
+
 class FakeAdapterOnlyEqual(FakeAdapter):
     """
     An adapter where columns can only be filtered via equality.
@@ -110,6 +120,67 @@ def test_virtual_best_index() -> None:
         True,
         666,
     )
+
+
+def test_virtual_best_index_limit_hint() -> None:
+    """
+    Test that a LIMIT hint is passed to SQLite without omitting the constraint.
+    """
+    table = VTTable(FakeAdapterLimitHint())
+    result = table.BestIndex(
+        [
+            (-1, apsw.SQLITE_INDEX_CONSTRAINT_LIMIT),
+            (-1, apsw.SQLITE_INDEX_CONSTRAINT_OFFSET),
+        ],
+        [],
+    )
+    constraints_used, _, index_name, _, _ = result
+    assert constraints_used == [(0, False), (1, False)]
+    assert json.loads(index_name)["limit_hint_safe"] is True
+
+    result = table.BestIndex(
+        [
+            (1, apsw.SQLITE_INDEX_CONSTRAINT_EQ),
+            (-1, apsw.SQLITE_INDEX_CONSTRAINT_LIMIT),
+        ],
+        [],
+    )
+    constraints_used, _, index_name, _, _ = result
+    assert constraints_used[0] is None
+    assert constraints_used[1] == (0, False)
+    assert json.loads(index_name)["limit_hint_safe"] is False
+
+
+def test_virtual_best_index_limit_offset() -> None:
+    """
+    Test that consumed LIMIT/OFFSET are omitted, and ignored when unsupported.
+    """
+    adapter = FakeAdapter()
+    adapter.supports_limit = True
+    adapter.supports_offset = True
+    table = VTTable(adapter)
+    result = table.BestIndex(
+        [
+            (-1, apsw.SQLITE_INDEX_CONSTRAINT_LIMIT),
+            (-1, apsw.SQLITE_INDEX_CONSTRAINT_OFFSET),
+        ],
+        [],
+    )
+    constraints_used, _, _, _, _ = result
+    assert constraints_used == [(0, True), (1, True)]
+
+    table = VTTable(FakeAdapterNoFilters())
+    table.adapter.supports_limit = False
+    table.adapter.supports_offset = False
+    result = table.BestIndex(
+        [
+            (-1, apsw.SQLITE_INDEX_CONSTRAINT_LIMIT),
+            (-1, apsw.SQLITE_INDEX_CONSTRAINT_OFFSET),
+        ],
+        [],
+    )
+    constraints_used, _, _, _, _ = result
+    assert constraints_used == []
 
 
 def test_virtual_best_index_object(mocker: MockerFixture) -> None:
