@@ -1,5 +1,11 @@
 """
 A simple example showing the generic XML.
+
+To follow ``<pagination><next>`` across responses, pass
+``next_page_path=".//pagination/next"`` in ``adapter_kwargs`` (XPath,
+not JSONPath). The same page / cursor / offset options as generic JSON
+are available. Do not enable pagination on this live query: the
+collection has thousands of bills.
 """
 
 import sys
