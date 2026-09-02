@@ -5,6 +5,16 @@ Changelog
 Next
 ====
 
+- Paginate generic JSON via a next URL (JSONPath or opt-in ``Link`` header) and skip extra fetches on ``LIMIT``
+- Paginate generic JSON with ``page`` / ``per_page`` query parameters
+- Paginate generic JSON with a cursor / page token from the JSON body
+- Paginate generic JSON with ``offset`` / ``limit`` query parameters
+- Stop generic JSON pagination at ``max_pages`` with a warning and partial results
+- Retry transient HTTP errors when paginating generic JSON and XML
+- Paginate generic XML with the same strategies as generic JSON (XPath for next/cursor)
+- Skip extra GitHub page fetches on ``LIMIT`` when SQLite does not post-filter
+- Share HTTP page walking in ``lib.paginate_http``
+
 Version 1.4.5 - 2026-07-30
 ==========================
 

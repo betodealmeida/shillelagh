@@ -326,6 +326,8 @@ The GitHub adapter currently allows pull requests and issues to be queried (othe
         state = 'open' AND
         username = 'betodealmeida'
 
+A ``LIMIT`` (without a ``WHERE`` or ``ORDER BY`` that SQLite has to apply) stops fetching further pages once enough rows have been yielded. ``username`` is not filterable by the GitHub API, so a query that filters on it still walks pages until SQLite is done.
+
 HTML Tables
 ===========
 
@@ -460,10 +462,142 @@ Or via query parameters:
 
 Note that if passing the headers via query parameters the dictionary should be serialized using `RISON <https://pypi.org/project/prison/>`_.
 
+Paginated APIs
+--------------
+
+By default the adapter performs a single ``GET``. If the JSON body contains a URL to the next page you can follow it with a JSONPath:
+
+.. code-block:: python
+
+    from shillelagh.backends.apsw.db import connect
+
+    connection = connect(
+        ":memory:",
+        adapter_kwargs={
+            "genericjsonapi": {
+                "next_page_path": "$.next_page",
+            },
+        },
+    )
+
+Or via a query parameter on the table URL (this takes precedence over adapter keyword arguments):
+
+.. code-block:: sql
+
+    SELECT * FROM "https://api.example.com/items?_s_next=$.next_page#$.items[*]"
+
+Or via SQLAlchemy:
+
+.. code-block:: python
+
+    from sqlalchemy import create_engine
+
+    engine = create_engine(
+        "shillelagh://",
+        connect_args={
+            "adapter_kwargs": {
+                "genericjsonapi": {
+                    "next_page_path": "$.next_page",
+                },
+            },
+        },
+    )
+
+Relative next-page URLs are resolved against the current page. If the JSONPath points to an object (HAL-style), the adapter uses the first non-empty ``href``, ``url``, or ``uri`` key.
+
+To follow ``Link: rel="next"`` (RFC 5988) when the body has no next URL, set ``follow_link_header=True``. Pagination is opt-in: without ``next_page_path`` / ``_s_next`` and without that flag the adapter performs a single ``GET``.
+
+If the API paginates with a page number instead of a next URL, set the query parameter names:
+
+.. code-block:: python
+
+    connection = connect(
+        ":memory:",
+        adapter_kwargs={
+            "genericjsonapi": {
+                "page_param": "page",
+                "per_page_param": "per_page",
+                "per_page": 100,
+            },
+        },
+    )
+
+Or via query parameters on the table URL (these take precedence over adapter keyword arguments):
+
+.. code-block:: sql
+
+    SELECT * FROM "https://api.example.com/items?_s_page=page&_s_per_page=per_page&_s_page_size=100#$.items[*]"
+
+The adapter starts at page 1 (or ``first_page``) and increments until a page has no rows. If ``next_page_path`` or ``follow_link_header`` is set, those are used instead of incrementing ``page``. ``per_page_param`` / ``per_page`` (or ``_s_per_page`` / ``_s_page_size``) are optional.
+
+If the API returns a cursor or page token in the JSON body, point a JSONPath at it. The token is sent on the next request as ``page_token`` (or ``cursor_param``):
+
+.. code-block:: python
+
+    connection = connect(
+        ":memory:",
+        adapter_kwargs={
+            "genericjsonapi": {
+                "cursor_path": "$.next_token",
+                "cursor_param": "page_token",
+            },
+        },
+    )
+
+Or via query parameters on the table URL:
+
+.. code-block:: sql
+
+    SELECT * FROM "https://api.example.com/items?_s_cursor=$.next_token&_s_cursor_param=cursor#$.items[*]"
+
+A next-page URL or ``Link`` header is used instead of a cursor when those are configured. A cursor is used instead of incrementing ``page``. Page numbers are used instead of incrementing ``offset``.
+
+If the API paginates with an offset instead of a page number, set the query parameter names:
+
+.. code-block:: python
+
+    connection = connect(
+        ":memory:",
+        adapter_kwargs={
+            "genericjsonapi": {
+                "offset_param": "offset",
+                "limit_param": "limit",
+                "per_page": 100,
+            },
+        },
+    )
+
+Or via query parameters on the table URL:
+
+.. code-block:: sql
+
+    SELECT * FROM "https://api.example.com/items?_s_offset=offset&_s_limit=limit&_s_page_size=100#$.items[*]"
+
+The adapter starts at offset 0 (or ``first_offset``) and increments by ``per_page`` when that size is known, otherwise by the number of rows in the last page. It stops on an empty page, or on a short page when ``per_page`` is set. ``limit_param`` / ``per_page`` (or ``_s_limit`` / ``_s_page_size``) are optional.
+
+Pagination stops when the path is missing, ``null``, an empty string, or a later page has no rows. A cycle raises an error. More than 100 pages (configurable with ``max_pages``) stops with a warning and the rows fetched so far. Transient failures (HTTP 429/502/503/504 and connection errors) are retried up to 3 times (``max_retries``), honoring the ``Retry-After`` header.
+
+A ``LIMIT`` (without a ``WHERE`` or ``ORDER BY`` that SQLite has to apply) stops fetching further pages once enough rows have been yielded. ``WHERE`` / ``ORDER BY`` still walk pages until SQLite is done.
+
+Column types are inferred from the first page only.
+
 Generic XML
 ===========
 
-The generic XML adapter is based on the generic JSON; the only difference is that it takes XML responses and uses XPath to extract the data. The XML response is converted into a JSON equivalent payload that takes in consideration only text. For example, this XML:
+The generic XML adapter is based on the generic JSON adapter, but it takes XML responses and uses XPath to extract the data (including next-page URLs and cursors). Pagination, retries, and ``LIMIT`` early-stop work the same way as generic JSON: pass ``next_page_path`` / ``_s_next``, ``follow_link_header``, ``page_param``, ``cursor_path``, or ``offset_param``. Paths are XPath, not JSONPath. For example, Congress.gov exposes the next page as ``.//pagination/next``.
+
+.. code-block:: python
+
+    connection = connect(
+        ":memory:",
+        adapter_kwargs={
+            "genericxmlapi": {
+                "next_page_path": ".//pagination/next",
+            },
+        },
+    )
+
+The XML response is converted into a JSON equivalent payload that takes in consideration only text. For example, this XML:
 
 .. code-block:: xml
 

@@ -204,6 +204,8 @@ There are 2 additional filters that are not tied to specific columns: ``LIMIT`` 
 
 When an adapter supports them, any relevant values of limit and offset are passed as optional integers to the adapter's ``get_data`` method. The adapter is then responsible for applying the offset and limit before returning the data. Note that SQLite will still ensure that the limit is met; if an adapter returns with support for ``LIMIT`` returns more data than it should SQLite will drop the excess data.
 
+Adapters that cannot filter themselves can set ``supports_limit_hint`` instead. In that case SQLite still applies ``LIMIT``/``OFFSET``, but the values are passed so the adapter can avoid extra network requests. HTTP adapters that walk pages by URL can use ``lib.paginate_http`` for cycle detection, ``max_pages``, empty later pages, and that LIMIT hint.
+
 Safe adapters
 =============
 
