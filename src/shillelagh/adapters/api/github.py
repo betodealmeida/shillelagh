@@ -16,7 +16,7 @@ from shillelagh.adapters.base import Adapter
 from shillelagh.exceptions import ProgrammingError
 from shillelagh.fields import Boolean, DateTime, Field, Integer, String, StringDateTime
 from shillelagh.filters import Equal, Filter
-from shillelagh.lib import get_session
+from shillelagh.lib import get_session, limit_hint_stop_after
 from shillelagh.typing import RequestedOrder, Row
 
 _logger = logging.getLogger(__name__)
@@ -178,6 +178,7 @@ class GitHubAPI(Adapter):
 
     supports_limit = False
     supports_offset = False
+    supports_limit_hint = True
 
     @staticmethod
     def supports(uri: str, fast: bool = True, **kwargs: Any) -> Optional[bool]:
@@ -248,7 +249,7 @@ class GitHubAPI(Adapter):
             number = bounds.pop("number").value  # type: ignore
             return self._get_single_resource(number)
 
-        return self._get_multiple_resources(bounds)
+        return self._get_multiple_resources(bounds, **kwargs)
 
     def _get_single_resource(
         self,
@@ -281,6 +282,7 @@ class GitHubAPI(Adapter):
     def _get_multiple_resources(
         self,
         bounds: dict[str, Filter],
+        **kwargs: Any,
     ) -> Iterator[Row]:
         """
         Return multiple resources.
@@ -297,6 +299,8 @@ class GitHubAPI(Adapter):
 
         page = 1
         rowid = 0
+        stop_after = limit_hint_stop_after(kwargs)
+
         while True:
             if config["paginated"]:
                 _logger.info("GET %s (page %d)", url, page)
@@ -328,6 +332,8 @@ class GitHubAPI(Adapter):
                 _logger.debug(row)
                 yield row
                 rowid += 1
+                if stop_after is not None and rowid >= stop_after:
+                    return
 
             if not config["paginated"]:
                 break
