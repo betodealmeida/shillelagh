@@ -4,6 +4,7 @@ import base64
 import inspect
 import itertools
 import json
+import logging
 import marshal
 import math
 import operator
@@ -30,6 +31,8 @@ from shillelagh.filters import (
     Range,
 )
 from shillelagh.typing import RequestedOrder, Row
+
+_logger = logging.getLogger(__name__)
 
 DELETED = range(-1, 0)
 CACHE_EXPIRATION = timedelta(minutes=3)
@@ -495,6 +498,80 @@ def apply_limit_and_offset(
         end = None if limit is None else start + limit
         rows = itertools.islice(rows, start, end)
     return rows
+
+
+def limit_hint_stop_after(kwargs: dict[str, Any]) -> Optional[int]:
+    """
+    How many rows to yield when a LIMIT hint is safe to apply.
+    """
+    limit = kwargs.get("limit")
+    if kwargs.get("limit_hint_safe") and limit is not None:
+        offset = kwargs.get("offset") or 0
+        return int(offset) + int(limit)
+    return None
+
+
+def paginate_http(  # pylint: disable=too-many-arguments, too-many-positional-arguments, too-many-locals
+    first_url: Optional[str],
+    fetch: Callable[[str], tuple[Any, Any]],
+    get_rows: Callable[[Any, Any], Iterator[dict[str, Any]]],
+    get_next_url: Callable[[str, Any, Any, int], Optional[str]],
+    *,
+    max_pages: int,
+    paginate: bool = True,
+    stop_after: Optional[int] = None,
+    logger: Optional[logging.Logger] = None,
+) -> Iterator[Row]:
+    """
+    Walk HTTP pages until there is no next URL.
+
+    ``fetch(url)`` returns ``(payload, extra)``. ``get_rows(payload, extra)``
+    yields row dicts. ``get_next_url(url, payload, extra, page_rows)``
+    returns the next URL or ``None``.
+
+    A cycle raises ``ProgrammingError``. Hitting ``max_pages`` logs a
+    warning and stops with partial results. An empty page after the first
+    stops without following a trailing next URL.
+    """
+    log = logger or _logger
+    url = first_url
+    seen: set[str] = set()
+    rowid = 0
+    pages = 0
+
+    while url:
+        if url in seen:
+            raise ProgrammingError(f"Pagination cycle detected at {url}")
+        if pages >= max_pages:
+            log.warning(
+                "Stopping pagination after %s pages; more data may exist at %s",
+                max_pages,
+                url,
+            )
+            break
+        seen.add(url)
+
+        payload, extra = fetch(url)
+        pages += 1
+        page_rows = 0
+
+        for row in get_rows(payload, extra):
+            row["rowid"] = rowid
+            log.debug(row)
+            yield row
+            rowid += 1
+            page_rows += 1
+            if stop_after is not None and rowid >= stop_after:
+                return
+
+        if page_rows == 0 and pages > 1:
+            log.debug("Stopping pagination: empty page at %s", url)
+            break
+
+        if not paginate:
+            break
+
+        url = get_next_url(url, payload, extra, page_rows)
 
 
 def SimpleCostModel(rows: int, fixed_cost: int = 0):  # pylint: disable=invalid-name

@@ -4,7 +4,7 @@ Tests for shillelagh.lib.
 
 from collections.abc import Iterator
 from datetime import timedelta
-from typing import Any
+from typing import Any, Optional
 
 import pytest
 from pytest_mock import MockerFixture
@@ -36,6 +36,8 @@ from shillelagh.lib import (
     get_session,
     is_not_null,
     is_null,
+    limit_hint_stop_after,
+    paginate_http,
     serialize,
     unescape_identifier,
     unescape_string,
@@ -239,9 +241,7 @@ def test_build_sql_with_aliases() -> None:
         alias="t",
     )
     assert sql == (
-        "SELECT * FROM some_table AS t "
-        "WHERE t.a = 'b' AND t.b != 1.0 "
-        "ORDER BY t.a"
+        "SELECT * FROM some_table AS t WHERE t.a = 'b' AND t.b != 1.0 ORDER BY t.a"
     )
 
 
@@ -517,3 +517,195 @@ def test_get_session_namespaced(mocker: MockerFixture) -> None:
         backend="sqlite",
         expire_after=10,
     )
+
+
+def test_limit_hint_stop_after() -> None:
+    """
+    Test computing how many rows a safe LIMIT hint should yield.
+    """
+    assert limit_hint_stop_after({}) is None
+    assert limit_hint_stop_after({"limit": 5}) is None
+    assert limit_hint_stop_after({"limit_hint_safe": True}) is None
+    assert limit_hint_stop_after({"limit_hint_safe": True, "limit": 5}) == 5
+    assert (
+        limit_hint_stop_after({"limit_hint_safe": True, "limit": 5, "offset": 2}) == 7
+    )
+
+
+def test_paginate_http() -> None:
+    """
+    Test walking pages until there is no next URL.
+    """
+    pages = {
+        "u1": ([{"id": 1}], "extra-1"),
+        "u2": ([{"id": 2}], "extra-2"),
+    }
+
+    def fetch(url: str) -> tuple[Any, Any]:
+        return pages[url]
+
+    def get_rows(payload: Any, extra: Any) -> Iterator[dict[str, Any]]:
+        assert extra in {"extra-1", "extra-2"}
+        yield from payload
+
+    def get_next(
+        url: str,
+        payload: Any,  # pylint: disable=unused-argument
+        extra: Any,  # pylint: disable=unused-argument
+        page_rows: int,
+    ) -> Optional[str]:
+        assert page_rows == 1
+        return "u2" if url == "u1" else None
+
+    rows = list(paginate_http("u1", fetch, get_rows, get_next, max_pages=10))
+    assert [(row["rowid"], row["id"]) for row in rows] == [(0, 1), (1, 2)]
+
+
+def test_paginate_http_no_first_url() -> None:
+    """
+    Test that a missing first URL yields no rows.
+    """
+
+    def fail(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("should not be called")
+
+    assert list(paginate_http(None, fail, fail, fail, max_pages=10)) == []
+
+
+def test_paginate_http_cycle() -> None:
+    """
+    Test that a URL cycle raises an error.
+    """
+
+    def fetch(_url: str) -> tuple[Any, Any]:
+        return [{"id": 1}], None
+
+    def get_rows(payload: Any, _extra: Any) -> Iterator[dict[str, Any]]:
+        yield from payload
+
+    def get_next(
+        url: str,
+        _payload: Any,
+        _extra: Any,
+        _page_rows: int,
+    ) -> str:
+        return "u2" if url == "u1" else "u1"
+
+    with pytest.raises(ProgrammingError) as excinfo:
+        list(paginate_http("u1", fetch, get_rows, get_next, max_pages=10))
+    assert "Pagination cycle detected at u1" in str(excinfo.value)
+
+
+def test_paginate_http_max_pages(mocker: MockerFixture) -> None:
+    """
+    Test that hitting max_pages stops with a warning.
+    """
+    warning = mocker.patch("shillelagh.lib._logger.warning")
+
+    def fetch(url: str) -> tuple[Any, Any]:
+        return [{"id": url}], None
+
+    def get_rows(payload: Any, _extra: Any) -> Iterator[dict[str, Any]]:
+        yield from payload
+
+    def get_next(
+        url: str,
+        _payload: Any,
+        _extra: Any,
+        _page_rows: int,
+    ) -> str:
+        return f"u{int(url[1:]) + 1}"
+
+    rows = list(paginate_http("u1", fetch, get_rows, get_next, max_pages=2))
+    assert [row["id"] for row in rows] == ["u1", "u2"]
+    warning.assert_called_once_with(
+        "Stopping pagination after %s pages; more data may exist at %s",
+        2,
+        "u3",
+    )
+
+
+def test_paginate_http_empty_later_page() -> None:
+    """
+    Test that an empty page after the first stops pagination.
+    """
+    fetched: list[str] = []
+
+    def fetch(url: str) -> tuple[Any, Any]:
+        fetched.append(url)
+        return ([{"id": 1}] if url == "u1" else []), None
+
+    def get_rows(payload: Any, _extra: Any) -> Iterator[dict[str, Any]]:
+        yield from payload
+
+    def get_next(
+        url: str,
+        _payload: Any,
+        _extra: Any,
+        _page_rows: int,
+    ) -> Optional[str]:
+        return {"u1": "u2", "u2": "u3"}[url]
+
+    rows = list(paginate_http("u1", fetch, get_rows, get_next, max_pages=10))
+    assert [row["id"] for row in rows] == [1]
+    assert fetched == ["u1", "u2"]
+
+
+def test_paginate_http_schema_does_not_follow() -> None:
+    """
+    Test that paginate=False fetches only the first page.
+    """
+    fetched: list[str] = []
+
+    def fetch(url: str) -> tuple[Any, Any]:
+        fetched.append(url)
+        return [{"id": 1}], None
+
+    def get_rows(payload: Any, _extra: Any) -> Iterator[dict[str, Any]]:
+        yield from payload
+
+    def get_next(*_args: Any) -> str:
+        return "u2"
+
+    rows = list(
+        paginate_http(
+            "u1",
+            fetch,
+            get_rows,
+            get_next,
+            max_pages=10,
+            paginate=False,
+        ),
+    )
+    assert [row["id"] for row in rows] == [1]
+    assert fetched == ["u1"]
+
+
+def test_paginate_http_stop_after() -> None:
+    """
+    Test that stop_after does not fetch extra pages.
+    """
+    fetched: list[str] = []
+
+    def fetch(url: str) -> tuple[Any, Any]:
+        fetched.append(url)
+        return [{"id": 1}, {"id": 2}], None
+
+    def get_rows(payload: Any, _extra: Any) -> Iterator[dict[str, Any]]:
+        yield from payload
+
+    def get_next(*_args: Any) -> str:
+        return "u2"
+
+    rows = list(
+        paginate_http(
+            "u1",
+            fetch,
+            get_rows,
+            get_next,
+            max_pages=10,
+            stop_after=1,
+        ),
+    )
+    assert [row["id"] for row in rows] == [1]
+    assert fetched == ["u1"]
