@@ -546,6 +546,114 @@ def test_get_multiple_resources(mocker: MockerFixture, requests_mock: Mocker) ->
     ]
 
 
+def test_github_limit_does_not_fetch_next_page(
+    mocker: MockerFixture,
+    requests_mock: Mocker,
+) -> None:
+    """
+    Test that a LIMIT does not fetch extra GitHub pages.
+    """
+    mocker.patch("shillelagh.adapters.api.github.PAGE_SIZE", new=5)
+    mocker.patch(
+        "shillelagh.adapters.api.github.get_session",
+        return_value=Session(),
+    )
+
+    page1_url = (
+        "https://api.github.com/repos/apache/superset/pulls?state=all&per_page=5&page=1"
+    )
+    requests_mock.get(page1_url, json=github_pulls_response[:5])
+    page2_url = (
+        "https://api.github.com/repos/apache/superset/pulls?state=all&per_page=5&page=2"
+    )
+    requests_mock.get(page2_url, json=github_pulls_response[5:])
+
+    connection = connect(":memory:")
+    cursor = connection.cursor()
+    sql = """
+        SELECT number FROM
+        "https://api.github.com/repos/apache/superset/pulls"
+        LIMIT 1
+    """
+    data = list(cursor.execute(sql))
+    assert data == [(16581,)]
+    assert page2_url not in [request.url for request in requests_mock.request_history]
+
+
+def test_github_limit_with_unfiltered_where_fetches_all_pages(
+    mocker: MockerFixture,
+    requests_mock: Mocker,
+) -> None:
+    """
+    Test that LIMIT still walks pages when SQLite must post-filter.
+    """
+    mocker.patch("shillelagh.adapters.api.github.PAGE_SIZE", new=5)
+    mocker.patch(
+        "shillelagh.adapters.api.github.get_session",
+        return_value=Session(),
+    )
+
+    page1_url = (
+        "https://api.github.com/repos/apache/superset/pulls?state=all&per_page=5&page=1"
+    )
+    requests_mock.get(page1_url, json=github_pulls_response[:5])
+    page2_url = (
+        "https://api.github.com/repos/apache/superset/pulls?state=all&per_page=5&page=2"
+    )
+    requests_mock.get(page2_url, json=github_pulls_response[5:])
+    page3_url = (
+        "https://api.github.com/repos/apache/superset/pulls?state=all&per_page=5&page=3"
+    )
+    requests_mock.get(page3_url, json=[])
+
+    connection = connect(":memory:")
+    cursor = connection.cursor()
+    sql = """
+        SELECT number FROM
+        "https://api.github.com/repos/apache/superset/pulls"
+        WHERE username = 'nobody'
+        LIMIT 1
+    """
+    data = list(cursor.execute(sql))
+    assert data == []
+    assert page2_url in [request.url for request in requests_mock.request_history]
+
+
+def test_get_multiple_resources_limit_hint(
+    mocker: MockerFixture,
+    requests_mock: Mocker,
+) -> None:
+    """
+    Test that a safe LIMIT hint stops ``_get_multiple_resources``.
+    """
+    mocker.patch("shillelagh.adapters.api.github.PAGE_SIZE", new=5)
+    mocker.patch(
+        "shillelagh.adapters.api.github.get_session",
+        return_value=Session(),
+    )
+
+    page1_url = (
+        "https://api.github.com/repos/apache/superset/pulls?state=all&per_page=5&page=1"
+    )
+    requests_mock.get(page1_url, json=github_pulls_response[:5])
+    page2_url = (
+        "https://api.github.com/repos/apache/superset/pulls?state=all&per_page=5&page=2"
+    )
+    requests_mock.get(page2_url, json=github_pulls_response[5:])
+
+    adapter = GitHubAPI("repos", "apache", "superset", "pulls")
+    rows = list(
+        adapter._get_multiple_resources(  # pylint: disable=protected-access
+            {"state": Equal("all")},
+            limit=1,
+            offset=0,
+            limit_hint_safe=True,
+        ),
+    )
+    assert [row["number"] for row in rows] == [16581]
+    assert page2_url not in [request.url for request in requests_mock.request_history]
+
+
 def test_github_missing_field(mocker: MockerFixture, requests_mock: Mocker) -> None:
     """
     Test a request when the response is missing a field.

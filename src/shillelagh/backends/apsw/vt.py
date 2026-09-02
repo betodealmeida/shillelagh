@@ -303,11 +303,11 @@ class VTTable:
         )
         return f'CREATE TABLE "{tablename}" ({formatted_columns})'
 
-    def _build_index(  # pylint: disable=too-many-locals
+    def _build_index(  # pylint: disable=too-many-locals, too-many-branches
         self,
         constraints: list[tuple[int, SQLiteConstraint]],
         orderbys: list[OrderBy],
-    ) -> tuple[list[Constraint], int, list[Index], list[OrderBy], bool, float]:
+    ) -> tuple[list[Constraint], int, list[Index], list[OrderBy], bool, float, bool]:
         """
         Helper function to build index.
         """
@@ -327,10 +327,20 @@ class VTTable:
             operator = operator_map.get(sqlite_index_constraint)
 
             # LIMIT/OFFSET
-            if (operator is Operator.LIMIT and self.adapter.supports_limit) or (
-                operator is Operator.OFFSET and self.adapter.supports_offset
-            ):
-                constraints_used.append((filter_index, True))
+            omit: Optional[bool] = None
+            if operator is Operator.LIMIT:
+                if self.adapter.supports_limit:
+                    omit = True
+                elif self.adapter.supports_limit_hint:
+                    omit = False
+            elif operator is Operator.OFFSET:
+                if self.adapter.supports_offset:
+                    omit = True
+                elif self.adapter.supports_limit_hint:
+                    omit = False
+
+            if omit is not None:
+                constraints_used.append((filter_index, omit))
                 filter_index += 1
                 indexes.append((LIMIT_OFFSET_INDEX, sqlite_index_constraint))
             # column operator
@@ -364,6 +374,11 @@ class VTTable:
                 orderby_consumed = False
                 break
 
+        # a LIMIT hint is only safe when SQLite will not post-filter or sort
+        limit_hint_safe = (not orderbys) and not any(
+            constraint is None for constraint in constraints_used
+        )
+
         return (
             constraints_used,
             index_number,
@@ -371,6 +386,7 @@ class VTTable:
             orderbys_to_process,
             orderby_consumed,
             estimated_cost,
+            limit_hint_safe,
         )
 
     def BestIndex(  # pylint: disable=too-many-locals
@@ -391,11 +407,16 @@ class VTTable:
             orderbys_to_process,
             orderby_consumed,
             estimated_cost,
+            limit_hint_safe,
         ) = self._build_index(constraints, orderbys)
 
-        index_name = json.dumps(
-            {"indexes": indexes, "orderbys_to_process": orderbys_to_process},
-        )
+        index: dict[str, Any] = {
+            "indexes": indexes,
+            "orderbys_to_process": orderbys_to_process,
+        }
+        if self.adapter.supports_limit_hint:
+            index["limit_hint_safe"] = limit_hint_safe
+        index_name = json.dumps(index)
 
         return (
             constraints_used,
@@ -432,16 +453,18 @@ class VTTable:
             orderbys_to_process,
             orderby_consumed,
             estimated_cost,
+            limit_hint_safe,
         ) = self._build_index(constraints, orderbys)
 
         requested_columns = sorted(index_info_dict["colUsed_names"])
-        index_name = json.dumps(
-            {
-                "indexes": indexes,
-                "orderbys_to_process": orderbys_to_process,
-                "requested_columns": requested_columns,
-            },
-        )
+        index: dict[str, Any] = {
+            "indexes": indexes,
+            "orderbys_to_process": orderbys_to_process,
+            "requested_columns": requested_columns,
+        }
+        if self.adapter.supports_limit_hint:
+            index["limit_hint_safe"] = limit_hint_safe
+        index_name = json.dumps(index)
 
         for i, constraint in enumerate(constraints_used):
             if isinstance(constraint, tuple):
@@ -563,6 +586,10 @@ class VTCursor:
             kwargs["limit"] = limit
         if self.adapter.supports_offset:
             kwargs["offset"] = offset
+        if self.adapter.supports_limit_hint:
+            kwargs["limit"] = limit
+            kwargs["offset"] = offset
+            kwargs["limit_hint_safe"] = index.get("limit_hint_safe", False)
         if "requested_columns" in index:
             kwargs["requested_columns"] = set(index["requested_columns"])
 

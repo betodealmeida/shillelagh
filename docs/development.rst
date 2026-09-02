@@ -298,6 +298,10 @@ Now the adapter can handle ``limit`` and ``offset``, reducing the amount of data
 
 Note that an adapter can only support ``limit`` and ``offset`` if it has filters on all the columns. Otherwise it would potentially return only a subset of the data, since after returning ``limit`` rows the data could be filtered further by SQLite.
 
+When the adapter cannot apply filters itself, it can still declare ``supports_limit_hint = True``. SQLite then passes ``limit`` and ``offset`` (and ``limit_hint_safe``) to ``get_data``, but keeps applying ``LIMIT``/``OFFSET`` and any post-filtering. The adapter should only stop fetching extra pages when ``limit_hint_safe`` is true (no leftover ``WHERE``/``ORDER BY``).
+
+Adapters that paginate by following URLs can use ``shillelagh.lib.paginate_http`` instead of writing their own loop. It handles cycle detection, ``max_pages``, empty trailing pages, and the LIMIT hint. The adapter still supplies ``fetch``, row extraction, and how to build the next URL.
+
 Returning only the requested columns
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

@@ -49,6 +49,12 @@ class Adapter:
     supports_limit = False
     supports_offset = False
 
+    # if true, ``limit``/``offset`` are passed as a hint so the adapter can
+    # fetch fewer pages, but SQLite still applies LIMIT/OFFSET and any
+    # post-filtering. Unlike ``supports_limit``, this is safe when columns
+    # are not filterable.
+    supports_limit_hint = False
+
     # if true, the requested columns will be passed to ``get_rows`` and ``get_data``
     supports_requested_columns = False
 

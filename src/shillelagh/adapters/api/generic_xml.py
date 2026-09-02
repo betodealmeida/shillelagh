@@ -2,20 +2,19 @@
 An adapter for fetching XML data.
 """
 
-import logging
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
 from typing import Any, Optional
 
 from defusedxml import ElementTree as DET
+from yarl import URL
 
-from shillelagh.adapters.api.generic_json import GenericJSONAPI
+from shillelagh.adapters.api.generic_json import (
+    NEXT_URL_OBJECT_KEYS,
+    GenericJSONAPI,
+    normalize_row,
+)
 from shillelagh.exceptions import ProgrammingError
-from shillelagh.filters import Filter
-from shillelagh.lib import flatten
-from shillelagh.typing import RequestedOrder, Row
-
-_logger = logging.getLogger(__name__)
 
 
 def element_to_dict(element: ET.Element) -> Any:
@@ -42,6 +41,43 @@ def element_to_dict(element: ET.Element) -> Any:
     return result
 
 
+def xml_path_text(root: ET.Element, path: str) -> Optional[str]:
+    """
+    Return the text (or href/url/uri attribute) at an XPath.
+    """
+    matches = root.findall(path)
+    if not matches:
+        return None
+
+    element = matches[0]
+    text = element.text.strip() if element.text else ""
+    if text:
+        return text
+    for key in NEXT_URL_OBJECT_KEYS:
+        candidate = element.get(key)
+        if candidate:
+            return candidate
+    return None
+
+
+def resolve_next_xml_url(
+    current_url: str,
+    root: ET.Element,
+    next_page_path: str,
+) -> Optional[str]:
+    """
+    Extract the next page URL from an XML payload.
+
+    Relative URLs are resolved against ``current_url``. A missing path,
+    empty text, or an element without href/url/uri mean there is no next
+    page.
+    """
+    value = xml_path_text(root, next_page_path)
+    if value is None:
+        return None
+    return str(URL(current_url).join(URL(value)))
+
+
 class GenericXMLAPI(GenericJSONAPI):
     """
     An adapter for fetching XML data.
@@ -51,33 +87,39 @@ class GenericXMLAPI(GenericJSONAPI):
 
     supports_limit = False
     supports_offset = False
+    supports_limit_hint = True
     supports_requested_columns = True
 
     content_type = "xml"  # works with text/xml and application/xml
     default_path = "*"
     cache_name = "generic_xml_cache"
 
-    def get_data(  # pylint: disable=unused-argument, too-many-arguments
-        self,
-        bounds: dict[str, Filter],
-        order: list[tuple[str, RequestedOrder]],
-        requested_columns: Optional[set[str]] = None,
-        **kwargs: Any,
-    ) -> Iterator[Row]:
-        response = self._session.get(self.uri)
+    def _fetch_payload(self, url: str) -> tuple[Any, Any]:
+        response = self._request(url)
         payload = response.content.decode("utf-8")
         if not response.ok:
             raise ProgrammingError(f"Error: {payload}")
+        return DET.fromstring(payload), response
 
-        root = DET.fromstring(payload)
-        result = root.findall(self.path)
-        for i, element in enumerate(result):
-            row = element_to_dict(element)
-            row = {
+    def _rows_from_payload(
+        self,
+        payload: Any,
+        requested_columns: Optional[set[str]],
+    ) -> Iterator[dict[str, Any]]:
+        for element in payload.findall(self.path):
+            row = normalize_row(element_to_dict(element))
+            yield {
                 k: v
                 for k, v in row.items()
                 if requested_columns is None or k in requested_columns
             }
-            row["rowid"] = i
-            _logger.debug(row)
-            yield flatten(row)
+
+    def _resolve_next_url(self, current_url: str, payload: Any) -> Optional[str]:
+        if not self.next_page_path:
+            return None
+        return resolve_next_xml_url(current_url, payload, self.next_page_path)
+
+    def _extract_cursor(self, payload: Any) -> Optional[str]:
+        if not self.cursor_path:
+            return None
+        return xml_path_text(payload, self.cursor_path)
