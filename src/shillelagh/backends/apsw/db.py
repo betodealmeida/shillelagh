@@ -270,8 +270,7 @@ class APSWCursor(Cursor):  # pylint: disable=too-many-instance-attributes
         This method is called the first time a virtual table is accessed.
         """
         prefix = self.schema + "."
-        if uri.startswith(prefix):
-            uri = uri[len(prefix) :]
+        uri = uri.removeprefix(prefix)
 
         adapter, args, kwargs = find_adapter(uri, self._adapter_kwargs, self._adapters)
         formatted_args = ", ".join(

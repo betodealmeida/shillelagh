@@ -65,7 +65,7 @@ repos:
 #    args: [--application-directories=.:src]
 
 - repo: https://github.com/hadialqattan/pycln
-  rev: v2.5.0
+  rev: v2.6.1
   hooks:
   - id: pycln
     args: [--config=pyproject.toml]
@@ -82,7 +82,7 @@ repos:
     args: [--disable=use-implicit-booleaness-not-comparison]
 
 - repo: https://github.com/asottile/pyupgrade
-  rev: v3.17.0
+  rev: v3.22.0
   hooks:
     - id: pyupgrade
       args:

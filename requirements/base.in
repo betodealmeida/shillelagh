@@ -1,1 +1,3 @@
--e file:.
+-e .
+# Keep the runtime lock compatible with the optional pandas adapter.
+python-dateutil<3

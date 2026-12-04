@@ -12,22 +12,22 @@ if __name__ == "__main__":
 
     mydf = pd.DataFrame({"a": [1, 2, 3]})
 
-    SQL = "SELECT SUM(a) FROM mydf"
-    for row in cursor.execute(SQL):
+    sql = "SELECT SUM(a) FROM mydf"
+    for row in cursor.execute(sql):
         print(row)
 
-    SQL = "UPDATE mydf SET a = a + 1"
-    cursor.execute(SQL)
+    sql = "UPDATE mydf SET a = a + 1"
+    cursor.execute(sql)
 
-    SQL = "SELECT SUM(a) FROM mydf"
-    for row in cursor.execute(SQL):
+    sql = "SELECT SUM(a) FROM mydf"
+    for row in cursor.execute(sql):
         print(row)
 
-    SQL = "SELECT * FROM mydf LIMIT 2 OFFSET 1"
-    for row in cursor.execute(SQL):
+    sql = "SELECT * FROM mydf LIMIT 2 OFFSET 1"
+    for row in cursor.execute(sql):
         print(row)
 
     emptydf = pd.DataFrame({"a": []})
-    SQL = "SELECT * from emptydf WHERE a = 'test'"
-    for row in cursor.execute(SQL):
+    sql = "SELECT * from emptydf WHERE a = 'test'"
+    for row in cursor.execute(sql):
         print(row)

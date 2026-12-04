@@ -331,6 +331,8 @@ def test_metricflow_dialect_constraint_methods() -> None:
     """
     Test that constraint methods are properly aliased.
     """
+    # Comparing the methods themselves verifies that they are aliases.
+    # pylint: disable=comparison-with-callable
     dialect = MetricFlowDialect()
 
     # These methods should be aliases to get_foreign_keys

@@ -21,18 +21,18 @@ if __name__ == "__main__":
     )
     cursor = connection.cursor()
 
-    SQL = """
+    sql = """
     SELECT * FROM
     "https://api.app.preset.io/v1/teams/"
     LIMIT 1
     """
-    for row in cursor.execute(SQL):
+    for row in cursor.execute(sql):
         print(row)
 
-    SQL = """
+    sql = """
     SELECT * FROM
     "https://12345678.us1a.app.preset.io/api/v1/chart/"
     LIMIT 12
     """
-    for row in cursor.execute(SQL):
+    for row in cursor.execute(sql):
         print(row)
