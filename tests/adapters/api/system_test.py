@@ -312,6 +312,7 @@ def test_get_data_bogus(mocker: MockerFixture) -> None:
     Test ``get_data`` with a bogus ``requested_columns``.
     """
     mocker.patch("shillelagh.adapters.api.system.time")
+    mocker.patch("shillelagh.adapters.api.system.psutil.cpu_count", return_value=2)
 
     with freeze_time("2021-01-01T00:00:00Z"):
         data = list(
