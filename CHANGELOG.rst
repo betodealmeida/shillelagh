@@ -5,10 +5,12 @@ Changelog
 Next
 ====
 
-- Refresh pinned dependencies and test them on Python 3.11 through 3.15.
+Version 1.4.6 - 2026-12-04
+==========================
 
-- Drop support for Python 3.9 and 3.10; require Python 3.11 or newer.
-- Add Python 3.14 and 3.15 to the latest-dependency test matrix.
+- Refresh pinned dependencies and test them on Python 3.11 through 3.15 (#556)
+- Drop support for Python 3.9 and 3.10; require Python 3.11 or newer (#555)
+- Add Python 3.14 and 3.15 to the latest-dependency test matrix (#555)
 
 Version 1.4.5 - 2026-07-30
 ==========================
