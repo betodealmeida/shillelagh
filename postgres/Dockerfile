@@ -1,5 +1,5 @@
 # Use the official Postgres image as a base
-FROM postgres:13
+FROM postgres:13-bookworm
 
 WORKDIR /code
 COPY . /code

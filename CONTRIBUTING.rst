@@ -7,12 +7,12 @@ Thanks for wanting to contribute to the project! Here's a quick rundown of how t
 Install ``pyenv``
 =================
 
-You don't *need* ``pyenv``, but development will be easier with it. Follow `these instructions <https://github.com/pyenv/pyenv#installation>`_ to install it, and then create a virtual environment. Shillelagh is tested with Python 3.8-3.11, so make sure to install one of those versions.
+You don't *need* ``pyenv``, but development will be easier with it. Follow `these instructions <https://github.com/pyenv/pyenv#installation>`_ to install it, and then create a virtual environment. Shillelagh requires Python 3.11 or newer. The latest-dependency workflow tests Python 3.11-3.15; the pinned-dependency workflow tests Python 3.11-3.13.
 
 .. code-block:: bash
 
-    $ pyenv install 3.10.3
-    $ pyenv virtualenv 3.10.3 shillelagh
+    $ pyenv install 3.11
+    $ pyenv virtualenv 3.11 shillelagh
     $ cd /path/to/shillelagh/
     $ pyenv local shillelagh
 

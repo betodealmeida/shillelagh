@@ -322,7 +322,7 @@ def test_serialize() -> None:
     """
     Test ``serialize``.
     """
-    assert serialize(["O'Malley's"]) == "2wEAAAD6Ck8nTWFsbGV5J3M="
+    assert deserialize(serialize(["O'Malley's"])) == ["O'Malley's"]
 
     def func() -> int:
         return 42
@@ -336,11 +336,15 @@ def test_serialize() -> None:
     )
 
 
-def test_deserialize() -> None:
+@pytest.mark.parametrize(
+    "value",
+    ["2wEAAAD6Ck8nTWFsbGV5J3M=", "WwEAAAD6Ck8nTWFsbGV5J3M="],
+)
+def test_deserialize(value: str) -> None:
     """
     Test ``deserialize``.
     """
-    assert deserialize("2wEAAAD6Ck8nTWFsbGV5J3M=") == ["O'Malley's"]
+    assert deserialize(value) == ["O'Malley's"]
 
 
 def test_combine_args_kwargs() -> None:

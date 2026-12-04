@@ -249,10 +249,7 @@ class SQLGlotCursor(Cursor):  # pylint: disable=too-many-instance-attributes
             identifier = exp.Identifier(this=relation.name, quoted=True)
             relation.replace(
                 exp.Subquery(
-                    this=exp.Select(
-                        expressions=[exp.Star()],
-                        **{"from": exp.From(this=exp.Table(this=identifier))},
-                    ),
+                    this=exp.select("*").from_(exp.Table(this=identifier)),
                     alias=exp.TableAlias(this=identifier),
                 ),
             )
@@ -263,7 +260,7 @@ class SQLGlotCursor(Cursor):  # pylint: disable=too-many-instance-attributes
         # finally build a table for each subquery
         tables = {}
         for subquery in modified.find_all(exp.Subquery):
-            if not isinstance(subquery.this.args["from"].this, exp.Table):
+            if not isinstance(subquery.this.find(exp.From).this, exp.Table):
                 continue
 
             uri = subquery.alias

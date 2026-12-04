@@ -5,17 +5,12 @@ Inspired by SQLAlchemy's ``PluginLoader``.
 """
 
 import logging
-import sys
 from collections import defaultdict
+from importlib.metadata import entry_points
 from typing import Optional, cast
 
 from shillelagh.adapters.base import Adapter
 from shillelagh.exceptions import InterfaceError
-
-if sys.version_info < (3, 10):
-    from importlib_metadata import entry_points
-else:
-    from importlib.metadata import entry_points
 
 _logger = logging.getLogger(__name__)
 

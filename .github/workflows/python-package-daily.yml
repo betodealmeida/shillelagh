@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ['3.9', '3.10', '3.11', '3.12', '3.13']
+        python-version: ['3.11', '3.12', '3.13', '3.14', '3.15']
 
     steps:
     - uses: actions/checkout@v2
@@ -26,7 +26,9 @@ jobs:
     - name: Install dependencies
       run: |
         python -m pip install --upgrade pip setuptools
-        python -m pip install -e '.[testing]' 'multicorn @ git+https://github.com/pgsql-io/multicorn2.git@v2.5'
+        # The original pgsql-io/multicorn2 repository is no longer public.
+        # Pin the preserved 2.5 source in a contributor's fork.
+        python -m pip install -e '.[testing]' 'multicorn @ git+https://github.com/ShaheedHaque/multicorn2.git@d3e46c9ee33d2b6ac53905324b1e07e5a2f5b19f'
     - name: Test with pytest
       run: |
         pytest --cov-fail-under=100 --cov=src/shillelagh -vv tests/ --doctest-modules src/shillelagh --without-integration --without-slow-integration
