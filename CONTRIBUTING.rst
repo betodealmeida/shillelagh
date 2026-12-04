@@ -7,7 +7,7 @@ Thanks for wanting to contribute to the project! Here's a quick rundown of how t
 Install ``pyenv``
 =================
 
-You don't *need* ``pyenv``, but development will be easier with it. Follow `these instructions <https://github.com/pyenv/pyenv#installation>`_ to install it, and then create a virtual environment. Shillelagh requires Python 3.11 or newer. The latest-dependency workflow tests Python 3.11-3.15; the pinned-dependency workflow tests Python 3.11-3.13.
+You don't *need* ``pyenv``, but development will be easier with it. Follow `these instructions <https://github.com/pyenv/pyenv#installation>`_ to install it, and then create a virtual environment. Shillelagh requires Python 3.11 or newer. Both dependency workflows test Python 3.11-3.15.
 
 .. code-block:: bash
 
@@ -24,6 +24,21 @@ You want to install the package in developer mode (``-e``) with all the dependen
 .. code-block:: bash
 
     $ pip install -e ".[testing]"
+
+Refreshing pinned dependencies
+==============================
+
+The requirement inputs live in ``requirements/*.in``. Regenerate both lockfiles
+with the configured uv resolver:
+
+.. code-block:: bash
+
+    $ requirements upgrade
+
+The locks cover Python 3.11 and newer on all platforms, using environment markers
+when package versions differ. The test lock includes the base lock so runtime
+dependencies stay consistent. Commit the generated ``requirements/*.txt`` files
+alongside changes to their inputs.
 
 Install pre-commit hooks
 ========================

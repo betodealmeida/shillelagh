@@ -5,6 +5,8 @@ Changelog
 Next
 ====
 
+- Refresh pinned dependencies and test them on Python 3.11 through 3.15.
+
 - Drop support for Python 3.9 and 3.10; require Python 3.11 or newer.
 - Add Python 3.14 and 3.15 to the latest-dependency test matrix.
 

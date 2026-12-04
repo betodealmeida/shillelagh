@@ -51,7 +51,8 @@ class GenericJSONAPI(Adapter):
         if fast:
             return Maybe
 
-        if REQUEST_HEADERS_KEY in parsed.query:
+        # Pylint does not recognize YARL's cached query property as a mapping.
+        if REQUEST_HEADERS_KEY in parsed.query:  # pylint: disable=unsupported-membership-test
             request_headers = prison.loads(parsed.query[REQUEST_HEADERS_KEY])
             parsed = parsed.with_query(
                 {k: v for k, v in parsed.query.items() if k != REQUEST_HEADERS_KEY},
