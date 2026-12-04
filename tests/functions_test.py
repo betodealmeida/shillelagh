@@ -5,6 +5,7 @@ Tests for shillelagh.functions.
 import json
 import subprocess
 import sys
+from importlib.metadata import distribution
 
 import apsw
 import pytest
@@ -16,11 +17,6 @@ from shillelagh.exceptions import ProgrammingError
 from shillelagh.functions import date_trunc, get_metadata, upgrade
 
 from .fakes import FakeAdapter
-
-if sys.version_info < (3, 10):
-    from importlib_metadata import distribution
-else:
-    from importlib.metadata import distribution
 
 
 def test_sleep_from_sql(mocker: MockerFixture, registry: AdapterLoader) -> None:

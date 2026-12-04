@@ -8,6 +8,7 @@ import subprocess
 import sys
 import time
 from datetime import datetime, timedelta
+from importlib.metadata import distribution
 from typing import Any, Optional
 
 from packaging.version import InvalidVersion, Version
@@ -16,11 +17,6 @@ import shillelagh
 from shillelagh.adapters.base import Adapter
 from shillelagh.fields import FastISODateTime
 from shillelagh.lib import find_adapter
-
-if sys.version_info < (3, 10):
-    from importlib_metadata import distribution
-else:
-    from importlib.metadata import distribution
 
 __all__ = ["upgrade", "sleep", "get_metadata", "version", "date_trunc"]
 

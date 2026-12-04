@@ -4,7 +4,6 @@ Tests for shillelagh.fields.
 
 import datetime
 import decimal
-import sys
 from typing import Union
 
 import pytest
@@ -523,10 +522,14 @@ def test_fastisodatetime() -> None:
         0,
     )
 
-    if sys.version_info < (3, 11):
-        with pytest.raises(ProgrammingError) as excinfo:
-            FastISODateTime().parse("2020-01-01T12:00Z")
-        assert str(excinfo.value) == 'Unable to parse "2020-01-01T12:00Z"'
+    assert FastISODateTime().parse("2020-01-01T12:00Z") == datetime.datetime(
+        2020,
+        1,
+        1,
+        12,
+        0,
+        tzinfo=datetime.timezone.utc,
+    )
 
     with pytest.raises(ProgrammingError) as excinfo:
         FastISODateTime().parse("invalid")
